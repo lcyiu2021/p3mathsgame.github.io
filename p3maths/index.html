@@ -1,0 +1,283 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>奇幻烘焙坊：分數大冒險</title>
+    <style>
+        :root {
+            --primary-color: #ff9a9e;
+            --secondary-color: #fad0c4;
+            --text-color: #5d4037;
+        }
+
+        body {
+            margin: 0;
+            padding: 0;
+            font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
+            background: linear-gradient(135deg, #f5f7fa 0%, #c3cfe2 100%);
+            display: flex;
+            justify-content: center;
+            align-items: center;
+            height: 100vh;
+            color: var(--text-color);
+            overflow: hidden;
+        }
+
+        #game-container {
+            width: 800px;
+            height: 600px;
+            background: white;
+            border-radius: 20px;
+            box-shadow: 0 10px 30px rgba(0,0,0,0.2);
+            position: relative;
+            text-align: center;
+            border: 8px solid var(--secondary-color);
+        }
+
+        /* 屏面管理 */
+        .screen { display: none; padding: 20px; height: 100%; box-sizing: border-box; }
+        .active { display: flex; flex-direction: column; align-items: center; }
+
+        /* 角色選擇 */
+        .char-grid {
+            display: grid;
+            grid-template-columns: repeat(3, 1fr);
+            gap: 20px;
+            margin-top: 30px;
+        }
+        .char-card {
+            cursor: pointer;
+            transition: transform 0.2s;
+            border: 4px solid transparent;
+            border-radius: 10px;
+            padding: 10px;
+        }
+        .char-card:hover { transform: scale(1.1); background: var(--secondary-color); }
+        .char-card img { width: 100px; height: 140px; border-radius: 10px; object-fit: cover; }
+
+        /* 遊戲區域 */
+        .game-header { width: 100%; display: flex; justify-content: space-between; align-items: center; }
+        .fraction-display { font-size: 40px; color: #e91e63; font-weight: bold; margin: 10px 0; }
+        .fraction-math { display: inline-block; vertical-align: middle; text-align: center; }
+        .fraction-math span { display: block; padding: 0 5px; }
+        .fraction-math .numerator { border-bottom: 3px solid #5d4037; }
+
+        /* 畫布與互動區 */
+        #interactive-area {
+            flex-grow: 1;
+            width: 100%;
+            position: relative;
+            display: flex;
+            justify-content: center;
+            align-items: center;
+        }
+
+        .pizza-slice {
+            cursor: pointer;
+            transition: opacity 0.2s;
+        }
+        .selected { fill: #ffeb3b !important; stroke: #f44336 !important; stroke-width: 4; }
+
+        /* 對話框 */
+        .dialogue {
+            background: #fff;
+            border: 3px solid var(--primary-color);
+            border-radius: 15px;
+            padding: 15px;
+            margin-top: 10px;
+            width: 80%;
+            font-size: 1.2rem;
+            position: relative;
+        }
+
+        .btn {
+            padding: 10px 30px;
+            font-size: 20px;
+            background-color: var(--primary-color);
+            border: none;
+            border-radius: 50px;
+            color: white;
+            cursor: pointer;
+            margin-top: 20px;
+        }
+        .btn:hover { background-color: #ff7675; }
+
+        #customer-img { height: 180px; position: absolute; bottom: 20px; left: 20px; }
+    </style>
+</head>
+<body>
+
+<div id="game-container">
+    <div id="start-screen" class="screen active">
+        <h1>🍰 奇幻烘焙坊：分數大冒險 🍰</h1>
+        <p>請選擇你的主角同學：</p>
+        <div class="char-grid" id="char-selection">
+            </div>
+    </div>
+
+    <div id="game-screen" class="screen">
+        <div class="game-header">
+            <div id="level-title" style="font-weight: bold;">第一關：切切樂</div>
+            <div id="score-display">分數: 0</div>
+        </div>
+
+        <div class="dialogue" id="question-text">載入中...</div>
+
+        <div id="interactive-area">
+            </div>
+
+        <img id="customer-img" src="" alt="顧客">
+        <button class="btn" onclick="checkAnswer()">完成，送給同學吃！</button>
+    </div>
+
+    <div id="result-screen" class="screen">
+        <h2 id="result-msg">太棒了！</h2>
+        <div id="final-char-view"></div>
+        <button class="btn" onclick="location.reload()">再玩一次</button>
+    </div>
+</div>
+
+<script>
+    const characters = [
+        { id: '7', img: '7.jpg', name: '小云' },
+        { id: '11', img: '11.jpg', name: '小明' },
+        { id: '14', img: '14.jpg', name: '美美' },
+        { id: '18', img: '18.jpg', name: '強強' },
+        { id: '28', img: '28.jpg', name: '班長' },
+        { id: '35', img: '35.jpg', name: '小莉' }
+    ];
+
+    let playerChar = null;
+    let currentLevel = 1;
+    let currentQuestion = null;
+    let score = 0;
+    let selectedSlices = [];
+
+    // 題目庫
+    const questionBank = {
+        level1: [
+            { target: [1, 2], text: "請將披薩平分給 2 人，並取出其中的 $\\frac{1}{2}$。" },
+            { target: [1, 4], text: "請將披薩平分給 4 人，並取出其中的 $\\frac{1}{4}$。" },
+            { target: [2, 3], text: "請將披薩平分給 3 人，並取出其中的 $\\frac{2}{3}$。" },
+            { target: [3, 4], text: "請將披薩平分給 4 人，並取出其中的 $\\frac{3}{4}$。" },
+            { target: [1, 8], text: "請將披薩平分給 8 人，並取出其中的 $\\frac{1}{8}$。" }
+        ]
+        // 可以在此擴展更多關卡題目...
+    };
+
+    // 初始化角色選擇
+    function init() {
+        const grid = document.getElementById('char-selection');
+        characters.forEach(char => {
+            const div = document.createElement('div');
+            div.className = 'char-card';
+            div.innerHTML = `<img src="${char.img}"><p>${char.name}</p>`;
+            div.onclick = () => startGame(char);
+            grid.appendChild(div);
+        });
+    }
+
+    function startGame(char) {
+        playerChar = char;
+        document.getElementById('start-screen').classList.remove('active');
+        document.getElementById('game-screen').classList.add('active');
+        loadQuestion();
+    }
+
+    function loadQuestion() {
+        selectedSlices = [];
+        const questions = questionBank.level1;
+        currentQuestion = questions[Math.floor(Math.random() * questions.length)];
+        
+        // 設置題目文字
+        document.getElementById('question-text').innerText = currentQuestion.text;
+        
+        // 隨機一位同學當顧客
+        const customer = characters[Math.floor(Math.random() * characters.length)];
+        document.getElementById('customer-img').src = customer.img;
+
+        renderPizza(currentQuestion.target[1]);
+    }
+
+    // 繪製披薩 (SVG)
+    function renderPizza(parts) {
+        const area = document.getElementById('interactive-area');
+        area.innerHTML = '';
+        const size = 300;
+        const radius = 140;
+        const center = size / 2;
+        
+        let svgHtml = `<svg width="${size}" height="${size}" viewBox="0 0 ${size} ${size}">`;
+        
+        for (let i = 0; i < parts; i++) {
+            const startAngle = (i * 360) / parts;
+            const endAngle = ((i + 1) * 360) / parts;
+            const pathData = describeArc(center, center, radius, startAngle, endAngle);
+            svgHtml += `<path class="pizza-slice" d="${pathData}" fill="#ffcc80" stroke="#fb8c00" stroke-width="2" onclick="toggleSlice(this, ${i})"></path>`;
+        }
+        
+        svgHtml += `</svg>`;
+        area.innerHTML = svgHtml;
+    }
+
+    function toggleSlice(el, index) {
+        if (selectedSlices.includes(index)) {
+            selectedSlices = selectedSlices.filter(i => i !== index);
+            el.classList.remove('selected');
+        } else {
+            selectedSlices.push(index);
+            el.classList.add('selected');
+        }
+    }
+
+    // 答案檢查
+    function checkAnswer() {
+        const numerator = currentQuestion.target[0];
+        if (selectedSlices.length === numerator) {
+            alert("太棒了！答對了！");
+            score += 10;
+            document.getElementById('score-display').innerText = `分數: ${score}`;
+            
+            if (score >= 30) {
+                showFinal();
+            } else {
+                loadQuestion();
+            }
+        } else {
+            alert(`再想一想喔，同學想要的是分數的分子部分：${numerator}份。`);
+        }
+    }
+
+    function showFinal() {
+        document.getElementById('game-screen').classList.remove('active');
+        document.getElementById('result-screen').classList.add('active');
+        document.getElementById('final-char-view').innerHTML = `<img src="${playerChar.img}" style="height:300px"><p>你是最棒的分數大師！</p>`;
+    }
+
+    // SVG 弧線輔助函數
+    function polarToCartesian(centerX, centerY, radius, angleInDegrees) {
+        const angleInRadians = ((angleInDegrees - 90) * Math.PI) / 180.0;
+        return {
+            x: centerX + radius * Math.cos(angleInRadians),
+            y: centerY + radius * Math.sin(angleInRadians)
+        };
+    }
+
+    function describeArc(x, y, radius, startAngle, endAngle) {
+        const start = polarToCartesian(x, y, radius, endAngle);
+        const end = polarToCartesian(x, y, radius, startAngle);
+        const largeArcFlag = endAngle - startAngle <= 180 ? "0" : "1";
+        return [
+            "M", x, y,
+            "L", start.x, start.y,
+            "A", radius, radius, 0, largeArcFlag, 0, end.x, end.y,
+            "Z"
+        ].join(" ");
+    }
+
+    init();
+</script>
+
+</body>
+</html>
